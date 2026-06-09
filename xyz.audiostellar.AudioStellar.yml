@@ -1,32 +1,36 @@
 app-id: xyz.audiostellar.AudioStellar
 runtime: org.freedesktop.Platform
-runtime-version: '23.08'
+runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 command: audiostellar
 finish-args:
   # We need MIDI, Audio, USB, DRI, and realtime performances
   - --device=all
-  
+
   # We need X11, PulseAudio, JACK and Pipewire support
   - --share=ipc
   - --socket=x11
   - --socket=pulseaudio
-  - --filesystem=xdg-run/pipewire-0  
-  
+  - --filesystem=xdg-run/pipewire-0
   # We are using the OSC protocol
   - --share=network
-  
   - --filesystem=home
   # Possible removable devices
   - --filesystem=/media
   - --filesystem=/run/media
-  
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/bash-completion
+  - /share/man
+  - '*.la'
+  - '*.a'
+
 modules:
 # openFrameworks dependencies
   - shared-modules/glu/glu-9.json
   - shared-modules/glew/glew.json
   - shared-modules/gtk2/gtk2.json
-  - shared-modules/libusb/libusb.json
 
   - name: iproute2
     buildsystem: autotools
@@ -38,57 +42,52 @@ modules:
       - type: archive
         url: https://www.kernel.org/pub/linux/utils/net/iproute2/iproute2-6.6.0.tar.xz
         sha256: 8738c804afd09f0bf756937f0c3de23117832a98d8cbbf50386cf5005cd613ce
-    cleanup:
-      - /include
-      - /share/bash-completion
-      - /share/man
 
   - name: freeglut
-    build-options:
-      cflags: -fcommon
-      cxxflags: -fcommon
     buildsystem: cmake-ninja
     builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    build-options: # https://wiki.gentoo.org/wiki/Gcc_10_porting_notes/fno_common
+      cflags: -fcommon -fpermissive
+      cxxflags: -fcommon
     sources:
       - type: archive
-        url: "https://sourceforge.net/projects/freeglut/files/freeglut/3.2.1/freeglut-3.2.1.tar.gz"
-        sha256: d4000e02102acaf259998c870e25214739d1f16f67f99cb35e4f46841399da68
-    cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-        
+        url: https://downloads.sourceforge.net/project/freeglut/freeglut/3.2.2/freeglut-3.2.2.tar.gz
+        sha256: c5944a082df0bba96b5756dddb1f75d0cd72ce27b5395c6c1dde85c2ff297a50
+      - type: patch
+        path: patches/freeglut-egl-proto.patch
+
   - name: libxmu
+    cleanup:
+      - /bin
     sources:
       - type: archive
         url: https://www.x.org/archive//individual/lib/libXmu-1.1.3.tar.bz2
         sha256: 9c343225e7c3dc0904f2122b562278da5fed639b1b5e880d25111561bac5b731
-    cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-        
+
   - name: libraw1394
     rm-configure: true
+    cleanup:
+      - /bin
     sources:
       - type: archive
         url: https://www.kernel.org/pub/linux/libs/ieee1394/libraw1394-2.1.2.tar.xz
         sha256: 03ccc69761d22c7deb1127fc301010dd13e70e44bb7134b8ff0d07590259a55e
       - type: script
-        commands: 
-         - autoreconf -fiv
         dest-filename: autogen.sh
-    cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-      
+        commands:
+         - autoreconf -fiv
+
   - name: freeimage
     buildsystem: simple
+    build-options:
+      cflags: -Wno-implicit-function-declaration
     build-commands:
       - sh gensrclist.sh
       - sh genfipsrclist.sh
-      - make -f Makefile.gnu -j $FLATPAK_BUILDER_N_JOBS 
+      - make -f Makefile.gnu -j $FLATPAK_BUILDER_N_JOBS
       - make -f Makefile.fip -j $FLATPAK_BUILDER_N_JOBS
       - make -f Makefile.gnu INCDIR=$FLATPAK_DEST/include INSTALLDIR=$FLATPAK_DEST/lib install
       - make -f Makefile.fip INCDIR=$FLATPAK_DEST/include INSTALLDIR=$FLATPAK_DEST/lib install
@@ -96,7 +95,6 @@ modules:
       - type: archive
         url: https://downloads.sourceforge.net/project/freeimage/Source%20Distribution/3.18.0/FreeImage3180.zip
         sha256: f41379682f9ada94ea7b34fe86bf9ee00935a3147be41b6569c9605a53e438fd
-      
       - type: patch
         path: patches/FreeImage-Makefile.fip.patch
       - type: patch
@@ -108,37 +106,31 @@ modules:
       - type: patch
         path: patches/FreeImage-ImathVec.h.patch
 
-    cleanup:
-      - "/include"
-      - "libfreeimageplus.a"
-      - "libfreeimage.a"
-
   - name: assimp
     buildsystem: cmake-ninja
+    build-options:
+      cxxflags: -include cstdint
     config-opts:
       - -DASSIMP_BUILD_ASSIMP_TOOLS:BOOL=NO
       - -DASSIMP_BUILD_TESTS:BOOL=NO
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     sources:
       - type: archive
         url: https://github.com/assimp/assimp/archive/v4.1.0.tar.gz
         sha256: 3520b1e9793b93a2ca3b797199e16f40d61762617e072f2d525fad70f9678a71
-    cleanup:
-      - "/include"
 
   - name: rtaudio
     config-opts:
-    - "--enable-shared"
-    - "--with-alsa"
-    - "--with-jack"
-    - "--with-pulse"
-    sources:
-    - type: archive
-      url: http://www.music.mcgill.ca/~gary/rtaudio/release/rtaudio-5.1.0.tar.gz
-      sha256: ff138b2b6ed2b700b04b406be718df213052d4c952190280cf4e2fab4b61fe09
+      - --enable-shared
+      - --with-alsa
+      - --with-jack
+      - --with-pulse
     cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
+      - /bin
+    sources:
+      - type: archive
+        url: https://github.com/thestk/rtaudio/archive/refs/tags/5.1.0.tar.gz
+        sha256: 42242eb0db5902166a38530c242567294510f57be22754cfafe31ed1f35b76bf
 
   - name: boost
     buildsystem: simple
@@ -146,117 +138,104 @@ modules:
       - ./bootstrap.sh --prefix=/app
       - ./b2 -j $FLATPAK_BUILDER_N_JOBS headers
       - ./b2 -j $FLATPAK_BUILDER_N_JOBS install
+    cleanup:
+      - '*'
     sources:
       - type: archive
-        url: https://boostorg.jfrog.io/artifactory/main/release/1.82.0/source/boost_1_82_0.tar.bz2
+        url: https://archives.boost.io/release/1.82.0/source/boost_1_82_0.tar.bz2
         sha256: a6e1ab9b0860e6a2881dd7b21fe9f737a095e5f33a3a874afc6a345228597ee6
-    cleanup:
-      - "*"
 
   - name: glfw
     buildsystem: cmake-ninja
     builddir: true
     config-opts:
-    - "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
-    - "-DBUILD_SHARED_LIBS:BOOL=ON"
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DBUILD_SHARED_LIBS:BOOL=ON
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     sources:
-    - type: archive
-      url: https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.zip
-      sha256: 08a33a512f29d7dbf78eab39bd7858576adcc95228c9efe8e4bc5f0f3261efc7
-    cleanup:
-    - "/include"
-    - "/lib/pkgconfig"
+      - type: archive
+        url: https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.zip
+        sha256: 08a33a512f29d7dbf78eab39bd7858576adcc95228c9efe8e4bc5f0f3261efc7
 
   - name: liburiparser
     buildsystem: cmake-ninja
     config-opts:
-    - "-DURIPARSER_BUILD_DOCS=OFF"
-    - "-DURIPARSER_BUILD_TESTS=OFF"
-    sources:
-    - type: archive
-      url: https://github.com/uriparser/uriparser/releases/download/uriparser-0.9.4/uriparser-0.9.4.tar.bz2
-      sha256: b7cdabe5611408fc2c3a10f8beecb881a0c7e93ff669c578cd9e3e6d64b8f87b
+      - -DURIPARSER_BUILD_DOCS=OFF
+      - -DURIPARSER_BUILD_TESTS=OFF
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     cleanup:
-      - "/include"
-      - "/bin"
+      - /bin
+    sources:
+      - type: archive
+        url: https://github.com/uriparser/uriparser/releases/download/uriparser-0.9.4/uriparser-0.9.4.tar.bz2
+        sha256: b7cdabe5611408fc2c3a10f8beecb881a0c7e93ff669c578cd9e3e6d64b8f87b
 
   - name: pugixml
     buildsystem: cmake-ninja
     build-options:
-      cflags: "-fPIC"
-      cxxflags: "-fPIC"
+      cflags: -fPIC
+      cxxflags: -fPIC
+    config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     sources:
-    - type: archive
-      url: https://github.com/zeux/pugixml/releases/download/v1.10/pugixml-1.10.tar.gz
-      sha256: 55f399fbb470942410d348584dc953bcaec926415d3462f471ef350f29b5870a
-    cleanup:
-      - "/include"
-      - "*.a"
+      - type: archive
+        url: https://github.com/zeux/pugixml/releases/download/v1.10/pugixml-1.10.tar.gz
+        sha256: 55f399fbb470942410d348584dc953bcaec926415d3462f471ef350f29b5870a
 
   - name: poco
     buildsystem: cmake-ninja
     sources:
-    - type: archive
-      url: https://github.com/pocoproject/poco/archive/refs/tags/poco-1.11.8-release.tar.gz
-      sha256: a59727335a9bf428dc1289cd8ce84f9c1749c1472a0cd3ae86bec85be23d7cbe
-    cleanup:
-      - "/include"
-      
+      - type: archive
+        url: https://github.com/pocoproject/poco/archive/refs/tags/poco-1.11.8-release.tar.gz
+        sha256: a59727335a9bf428dc1289cd8ce84f9c1749c1472a0cd3ae86bec85be23d7cbe
+
   - name: libdaemon
     buildsystem: autotools
-    sources:
-      - type: git
-        url: https://git.0pointer.net/clone/libdaemon.git
-        commit: 9fcc28e0e8f84968d1fb8b6d544a42efb13803ec
-        disable-shallow-clone: true # dumb http transport does not support shallow capabilities
     cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-        
+      - /bin
+    sources:
+      - type: archive
+        url: http://0pointer.de/lennart/projects/libdaemon/libdaemon-0.14.tar.gz
+        sha256: fd23eb5f6f986dcc7e708307355ba3289abe03cc381fc47a80bca4a50aa6b834
+
   - name: libevent
     buildsystem: autotools
+    cleanup:
+      - /bin
     sources:
       - type: git
         url: https://github.com/libevent/libevent
         tag: release-2.1.12-stable
-    cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-        
+
   - name: avahi
     buildsystem: autotools
     config-opts:
-      - "--with-distro=none"
-      - "--disable-gtk3"
-      - "--disable-mono"
-      - "--disable-qt5"
-      - "--disable-manpages"
-      - "--disable-python"
-      - "--with-systemdsystemunitdir=no"
+      - --with-distro=none
+      - --disable-gtk3
+      - --disable-mono
+      - --disable-qt5
+      - --disable-manpages
+      - --disable-python
+      - --with-systemdsystemunitdir=no
+    cleanup:
+      - /bin
     sources:
       - type: git
         url: https://github.com/lathiat/avahi
         tag: v0.8
-    cleanup:
-      - "/include"
-      - "/bin"
-      - "*.a"
-      
-  
+
   - name: libsnappy
     buildsystem: cmake-ninja
     config-opts:
-      - "-DBUILD_SHARED_LIBS=ON"
-      - "-DSNAPPY_BUILD_TESTS=OFF"
-      - "-DCMAKE_BUILD_TYPE=Release"
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSNAPPY_BUILD_TESTS=OFF
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     sources:
       - type: git
         url: https://github.com/google/snappy
         tag: 1.1.7
-    cleanup:
-      - "/include"
+        commit: b02bfa754ebf27921d8da3bd2517eab445b84ff9
 
   - name: openframeworks
     buildsystem: simple
@@ -264,6 +243,8 @@ modules:
       - mkdir -p ${FLATPAK_DEST}/lib/oF
       - mv * ${FLATPAK_DEST}/lib/oF
       - sh ${FLATPAK_DEST}/lib/oF/scripts/linux/compileOF.sh -j$FLATPAK_BUILDER_N_JOBS
+    cleanup:
+      - '*'
     sources:
       # the archive includes many libs that are required for compiling and is straighforward, just cloning the git won't work
       - type: archive
@@ -274,7 +255,7 @@ modules:
         path: patches/oF-ofAppGLFWWindow.cpp.patch
       - type: patch
         path: patches/oF-config.linux64.default.mk.patch
-        
+
     # addons
       - type: git
         url: https://github.com/danomatika/ofxMidi.git
@@ -291,7 +272,7 @@ modules:
       - type: git
         url: https://github.com/macramole/ofxImGui.git
         commit: 4d2dc03ae1b4c8138caaee4711c3a9c2c71bb7d3
-        dest: addons/ofxImGui       
+        dest: addons/ofxImGui
       - type: git
         url: https://github.com/macramole/ofxAudioFile.git
         commit: a5ed48298f7fa972f32c35e57e5e6d422f4581c5
@@ -309,10 +290,6 @@ modules:
         dest: addons/ofxAbletonLink
         commit: 4dd95c68337509d34785d0a65eaa7822213b41d6
         disable-submodules: false
-    
-    cleanup:
-      - '*'
-
 
   - name: audiostellar
     buildsystem: simple
@@ -325,15 +302,14 @@ modules:
       - cp -ar bin/* $FLATPAK_DEST/audiostellar
       - ln -s ../audiostellar/audiostellar $FLATPAK_DEST/bin/audiostellar
 
-      - install -Dm644 flatpak/xyz.audiostellar.AudioStellar.appdata.xml $FLATPAK_DEST/share/metainfo/xyz.audiostellar.AudioStellar.appdata.xml
-      - install -Dm644 flatpak/xyz.audiostellar.AudioStellar.desktop $FLATPAK_DEST/share/applications/xyz.audiostellar.AudioStellar.desktop
-      - install -Dm644 assets/icon_256.png $FLATPAK_DEST/share/icons/hicolor/256x256/apps/xyz.audiostellar.AudioStellar.png
-    sources:
-      - type: git
-        url: https://gitlab.com/ayrsd/audiostellar.git
-        tag: "1.4.1"
-        commit: "dd8a83ada51b6a2c371f11a0d91cf5d36ecbd984"
-        
+      - install -Dm644 flatpak/${FLATPAK_ID}.appdata.xml -t $FLATPAK_DEST/share/metainfo/
+      - install -Dm644 flatpak/${FLATPAK_ID}.desktop -t $FLATPAK_DEST/share/applications/
+      - install -Dm644 assets/icon_256.png $FLATPAK_DEST/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
     cleanup:
       - '*.d'
       - '*.o'
+    sources:
+      - type: git
+        url: https://gitlab.com/ayrsd/audiostellar.git
+        tag: 1.4.1
+        commit: dd8a83ada51b6a2c371f11a0d91cf5d36ecbd984
